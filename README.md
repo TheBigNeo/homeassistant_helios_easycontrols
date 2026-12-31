@@ -75,6 +75,7 @@ The integration adds the following entities and services to Home Assistant:
     - Heat recovery efficiency (based on: https://www.engineeringtoolbox.com/heat-recovery-efficiency-d_201.html)
 - **Services**
   - `easycontrols.party_mode`
+  - `easycontrols.set_fan_stage`
 
 ## Enable debug logging
 
