@@ -4,14 +4,16 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any, Self
 
+import voluptuous as vol
 from homeassistant.components.fan import (
     FanEntity,
     FanEntityDescription,
     FanEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_MAC
+from homeassistant.const import ATTR_ENTITY_ID, CONF_MAC
 from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -29,6 +31,7 @@ from custom_components.easycontrols.const import (
     PRESET_AUTO,
     PRESET_PARTY,
     PRESET_STANDBY,
+    SERVICE_SET_FAN_STAGE,
     SERVICE_START_PARTY_MODE,
     SERVICE_STOP_PARTY_MODE,
     VARIABLE_EXTRACT_AIR_FAN_STAGE,
@@ -60,6 +63,15 @@ ORDERED_NAMED_FAN_SPEEDS = [
     SPEED_INTENSIVE_VENTILATION,
     SPEED_MAXIMUM_FAN_SPEED,
 ]
+
+SET_FAN_STAGE_SCHEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_ENTITY_ID): cv.entity_ids,
+        vol.Required("stage"): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=len(ORDERED_NAMED_FAN_SPEEDS))
+        ),
+    }
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -289,6 +301,17 @@ class EasyControlsFanDevice(FanEntity):
         await self._coordinator.set_variable(VARIABLE_PARTY_MODE, False)
         self._schedule_variable_updates()
 
+    async def set_fan_stage(self, fan_stage: int) -> None:
+        """
+        Sets the fan stage.
+
+        Args:
+            fan_stage: The fan stage to set (1-4).
+
+        """
+        await self._coordinator.set_variable(VARIABLE_FAN_STAGE, fan_stage)
+        self._schedule_variable_updates()
+
     @classmethod
     def speed_to_fan_stage(cls, speed: str) -> int:
         """
@@ -393,7 +416,13 @@ async def async_setup_entry(
     async def handle_stop_party_mode(call: ServiceCall) -> None:  # noqa: ARG001
         await fan.stop_party_mode()
 
+    async def handle_set_fan_stage(call: ServiceCall) -> None:
+        await fan.set_fan_stage(call.data["stage"])
+
     hass.services.async_register(DOMAIN, SERVICE_START_PARTY_MODE, handle_start_party_mode)
     hass.services.async_register(DOMAIN, SERVICE_STOP_PARTY_MODE, handle_stop_party_mode)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_FAN_STAGE, handle_set_fan_stage, schema=SET_FAN_STAGE_SCHEMA
+    )
 
     _LOGGER.info("Setting up Helios EasyControls fan device completed.")
